@@ -29,7 +29,7 @@
     <td align="center" width="33%"><a href="#️-研究实现与实验"><b>⚙️ 研究实现与实验</b></a><br><sub>11 个项目 · 编码、运行与优化</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><a href="#️-学术写作与传播"><b>✍️ 学术写作与传播</b></a><br><sub>4 个项目 · 写作、配图与审稿</sub></td>
+    <td align="center" width="33%"><a href="#️-学术写作与传播"><b>✍️ 学术写作与传播</b></a><br><sub>5 个项目 · 写作、配图与审稿</sub></td>
     <td align="center" width="33%"><a href="#-研究-skills-与插件合集"><b>🔧 研究 Skills 与插件合集</b></a><br><sub>3 个项目 · 扩展研究 agent</sub></td>
     <td align="center" width="33%"><a href="#-awesome-lists-与综述"><b>📋 Awesome Lists 与综述</b></a><br><sub>4 个项目 · 浏览研究工具全景</sub></td>
   </tr>
@@ -116,6 +116,7 @@
 | [PaperBanana](https://github.com/dwzhu-pku/PaperBanana)<br><img src="https://img.shields.io/github/stars/dwzhu-pku/PaperBanana?style=flat" alt="GitHub stars" height="20"> | 北京大学与谷歌出品。ICML 2026 Spotlight。参考驱动的学术插图框架，由检索、规划、风格、可视化和评审五类 agent 迭代生成科学示意图与图表，可配置视觉语言和图像生成模型。[[论文]](https://arxiv.org/abs/2601.23265) | <b>工具:</b> 五 agent 配图流水线、Gradio, Streamlit, OpenRouter<br><b>接入:</b> Google Gemini；经 OpenRouter 使用 OpenAI, Anthropic 等提供商 |
 | [Paper2Poster](https://github.com/Paper2Poster/Paper2Poster)<br><img src="https://img.shields.io/github/stars/Paper2Poster/Paper2Poster?style=flat" alt="GitHub stars" height="20"> | NeurIPS 2025。将论文 PDF 转换为可编辑学术海报（`.pptx`），另提供用于准备海报内容的轻量编码 agent skill。[[论文]](https://arxiv.org/abs/2505.21497) | <b>工具:</b> 多智能体流水线、可编辑 PowerPoint 输出、vLLM, Docker<br><b>接入:</b> OpenAI；经 vLLM 使用开源权重语言与视觉模型 |
 | [ChatReviewer](https://github.com/nishiwen1214/ChatReviewer)<br><img src="https://img.shields.io/github/stars/nishiwen1214/ChatReviewer?style=flat" alt="GitHub stars" height="20"> | 用 ChatGPT 总结论文优缺点并提出改进建议；配套 ChatResponse 可根据审稿意见起草逐点回复。基于 ChatPaper 开发。 | <b>工具:</b> Python, PyMuPDF, tiktoken, Gradio, Docker, HuggingFace Spaces<br><b>接入:</b> OpenAI |
+| [the-eye-citation-mcp](https://github.com/lewis-hue/the-eye-citation-mcp)<br><img src="https://img.shields.io/github/stars/lewis-hue/the-eye-citation-mcp?style=flat" alt="GitHub stars" height="20"> | 零依赖 MIT 开源 Python stdio MCP 服务器与 Codex 插件，免 API Key 接入 Crossref 和 OpenAlex，用于学术 DOI 核验、撤稿论文检测、BibTeX/LaTeX/Markdown 引用元数据漂移审计及 APA 7th/IEEE/BibTeX 格式化。 | <b>工具:</b> Python stdlib, MCP stdio, Crossref API, OpenAlex API<br><b>LLM 接口:</b> 任意 MCP 客户端 (Claude Code, Codex, Cursor) |
 
 [↑ 返回目录](#-目录)
 

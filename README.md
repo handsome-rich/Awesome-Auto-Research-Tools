@@ -29,7 +29,7 @@
     <td align="center" width="33%"><a href="#️-research-implementation--experimentation"><b>⚙️ Research Implementation & Experimentation</b></a><br><sub>11 projects · Code, run & optimize</sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><a href="#️-academic-writing--communication"><b>✍️ Academic Writing & Communication</b></a><br><sub>4 projects · Write, illustrate & review</sub></td>
+    <td align="center" width="33%"><a href="#️-academic-writing--communication"><b>✍️ Academic Writing & Communication</b></a><br><sub>5 projects · Write, illustrate & review</sub></td>
     <td align="center" width="33%"><a href="#-research-skills--plugin-collections"><b>🔧 Research Skills & Plugin Collections</b></a><br><sub>3 projects · Extend your research agent</sub></td>
     <td align="center" width="33%"><a href="#-awesome-lists--surveys"><b>📋 Awesome Lists & Surveys</b></a><br><sub>4 projects · Explore the research landscape</sub></td>
   </tr>
@@ -116,6 +116,7 @@
 | [PaperBanana](https://github.com/dwzhu-pku/PaperBanana)<br><img src="https://img.shields.io/github/stars/dwzhu-pku/PaperBanana?style=flat" alt="GitHub stars" height="20"> | Peking University and Google. ICML 2026 Spotlight. Reference-driven academic illustration framework with Retriever, Planner, Stylist, Visualizer, and Critic agents. Iteratively generates diagrams and plots from scientific content, with configurable vision-language and image models. [[paper]](https://arxiv.org/abs/2601.23265) | <b>Tools:</b> Five-agent illustration pipeline, Gradio, Streamlit, OpenRouter<br><b>LLM APIs:</b> Google Gemini; OpenAI, Anthropic, and other providers through OpenRouter |
 | [Paper2Poster](https://github.com/Paper2Poster/Paper2Poster)<br><img src="https://img.shields.io/github/stars/Paper2Poster/Paper2Poster?style=flat" alt="GitHub stars" height="20"> | NeurIPS 2025. Converts a paper PDF into an editable academic poster (`.pptx`). Also provides a lightweight coding-agent skill for preparing poster-ready content. [[paper]](https://arxiv.org/abs/2505.21497) | <b>Tools:</b> Multi-agent pipeline, editable PowerPoint output, vLLM, Docker<br><b>LLM APIs:</b> OpenAI; open-weight language and vision models through vLLM |
 | [ChatReviewer](https://github.com/nishiwen1214/ChatReviewer)<br><img src="https://img.shields.io/github/stars/nishiwen1214/ChatReviewer?style=flat" alt="GitHub stars" height="20"> | Uses ChatGPT to summarize paper strengths and weaknesses and suggest improvements. Its ChatResponse tool drafts point-by-point responses to reviewer comments; based on ChatPaper. | <b>Tools:</b> Python, PyMuPDF, tiktoken, Gradio, Docker, HuggingFace Spaces<br><b>LLM APIs:</b> OpenAI |
+| [the-eye-citation-mcp](https://github.com/lewis-hue/the-eye-citation-mcp)<br><img src="https://img.shields.io/github/stars/lewis-hue/the-eye-citation-mcp?style=flat" alt="GitHub stars" height="20"> | Zero-dependency MIT Python stdio MCP server and Codex plugin that verifies academic DOIs, detects retracted papers, audits BibTeX/LaTeX/Markdown citations for author/year drift, and formats APA 7th, IEEE, and BibTeX references against Crossref and OpenAlex. | <b>Tools:</b> Python stdlib, MCP stdio, Crossref API, OpenAlex API<br><b>LLM APIs:</b> Any MCP client (Claude Code, Codex, Cursor) |
 
 [↑ Back to contents](#-table-of-contents)
 
