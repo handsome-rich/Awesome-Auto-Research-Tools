@@ -167,6 +167,8 @@ PRs welcome! Please ensure the project:
 - Is directly related to automating scientific research
 - Is open-source with an active repository
 
+Add the entry to both `README.md` and `README_CN.md`, in the same category, and link to the project as `https://github.com/owner/repo`. A check on your PR verifies this and the star count.
+
 Please keep entries sorted by star count (descending) within each category.
 
 ---

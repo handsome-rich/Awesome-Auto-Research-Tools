@@ -1,0 +1,35 @@
+name: Check New Entries
+
+# No path filter: a skipped check would block merging if this is ever made required.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-entries:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+        with:
+          # The merge commit and its parents; HEAD^1 is the branch being merged into.
+          fetch-depth: 2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m unittest discover -s tests
+
+      - name: Check new entries
+        run: python -m scripts.check_entries --base HEAD^1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
