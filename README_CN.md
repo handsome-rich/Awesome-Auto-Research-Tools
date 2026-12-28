@@ -168,6 +168,8 @@
 - 与自动化科研直接相关
 - 开源且仓库活跃
 
+请将条目同时添加到 `README.md` 和 `README_CN.md` 的同一分类中，并使用 `https://github.com/owner/repo` 格式的链接。PR 会自动检查这些内容以及 star 数。
+
 请按每个分类中的 star 数降序排列。
 
 ---
