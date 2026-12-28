@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: weekly-star-count-update
@@ -40,6 +41,12 @@ jobs:
         run: python scripts/update_stars.py --apply
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT_FILE: ${{ runner.temp }}/report.md
+
+      - name: Report projects that need a look
+        run: bash scripts/report_issue.sh "$RUNNER_TEMP/report.md"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Commit README updates
         if: steps.update.outputs.changed == 'true'
