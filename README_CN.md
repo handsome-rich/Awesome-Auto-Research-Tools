@@ -16,7 +16,7 @@
   <img src="fig/banner_research.jpg" alt="科学研究流程插画，涵盖文献阅读、实验与论文撰写" width="800">
 </p>
 
-<sub>**📅 Star 数据最后验证时间：2026-12-22**</sub>
+<sub>**📅 Star 数据最后验证时间：2026-12-29**</sub>
 
 ---
 
@@ -173,6 +173,8 @@
 - 拥有 **500+ GitHub stars**
 - 与自动化科研直接相关
 - 开源且仓库活跃
+
+请将条目同时添加到 `README.md` 和 `README_CN.md` 的同一分类中，并使用 `https://github.com/owner/repo` 格式的链接。PR 会自动检查这些内容以及 star 数。
 
 请按每个分类中的 star 数降序排列。
 

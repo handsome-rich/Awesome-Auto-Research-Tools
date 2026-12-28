@@ -16,7 +16,7 @@
   <img src="fig/banner_research.jpg" alt="Illustrated scientific research workflow, from literature review to experiments and paper writing" width="800">
 </p>
 
-<sub>**📅 Star counts last verified: 2026-12-22**</sub>
+<sub>**📅 Star counts last verified: 2026-12-29**</sub>
 
 ---
 
@@ -173,6 +173,8 @@ PRs welcome! Please ensure the project:
 - Has **500+ GitHub stars**
 - Is directly related to automating scientific research
 - Is open-source with an active repository
+
+Add the entry to both `README.md` and `README_CN.md`, in the same category, and link to the project as `https://github.com/owner/repo`. A check on your PR verifies this and the star count.
 
 Please keep entries sorted by star count (descending) within each category.
 
