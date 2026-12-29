@@ -5,12 +5,14 @@ Usage:
     python website/build.py OUT                              # relative links, for a local look
     python website/build.py OUT --url https://example.org/x/ # the live site
 
-The READMEs are the only place anyone edits. Star counts and last commits are read from
-GitHub (GITHUB_TOKEN is required) or, with --data, from a file saved by an earlier run.
+The READMEs are the only place anyone edits. Star counts are read from GitHub (GITHUB_TOKEN
+is required) or, with --data, from a file saved by an earlier run.
 """
 
 import argparse
 import datetime as dt
+import functools
+import hashlib
 import html
 import json
 import os
@@ -50,35 +52,44 @@ CATEGORIES = [
 
 TEXT = {
     "en": {
-        "lang": "en", "heading": "Open-source tools that automate research",
+        "lang": "en", "locale": "en_US", "heading": "Open-source tools that automate research",
         "intro": "{n} projects, from literature review to finished paper.",
-        "all": "All", "tabs": "Categories",
-        "search": "Search tools, models, labs", "works": "Works with", "built": "Built with",
-        "model": "Any model", "local": "Local models", "sort": "Sort", "stars": "Most stars",
-        "date": "Latest commit", "name": "Name", "count": "{n} projects", "one": "1 project",
-        "paper": "Paper", "updated": "Updated {d}", "archived": "Archived", "details": "Details",
+        "all": "All", "tabs": "Categories", "search": "Search",
+        "lab": "By", "models": "Models", "local": "Local models", "built": "Built with",
+        "count": "{n} projects", "one": "1 project", "paper": "Paper", "archived": "Archived", "details": "Details of {name}",
         "none": "No tools match", "clear": "Clear search", "other": "中文", "skip": "Skip to the list",
-        "theme": "Light or dark", "motion": "Play or pause motion", "legend": "Star size shows GitHub stars",
-        "rule": "To be listed, a project needs 500+ GitHub stars, has to be open source, and has to be "
-                "directly about automating research.",
-        "add": "Suggest a project", "checked": "Stars checked {d}",
+        "theme": "Dark theme", "motion": "Motion",
+        "add": "Suggest a project", "link": "GitHub link", "check": "Check",
+        "answers": {
+            "odd": "Paste a link like github.com/owner/name", "wait": "Checking…",
+            "listed": "{name} is already on the list", "show": "Show it",
+            "good": "{name} has {n} stars and is not listed yet", "send": "Suggest it on GitHub",
+            "few": "{name} has {n} stars. The list starts at {min}.",
+            "missing": "No public project at that link", "blind": "Could not reach GitHub to check",
+        },
     },
     "zh": {
-        "lang": "zh-CN", "heading": "自动化科研的开源工具",
+        "lang": "zh-CN", "locale": "zh_CN", "heading": "自动化科研的开源工具",
         "intro": "{n} 个项目，从文献综述到论文成稿。",
-        "all": "全部", "tabs": "分类",
-        "search": "搜索工具、模型、机构", "works": "接入", "built": "工具",
-        "model": "任意模型", "local": "本地模型", "sort": "排序", "stars": "Star 最多",
-        "date": "最近提交", "name": "名称", "count": "{n} 个项目", "one": "1 个项目",
-        "paper": "论文", "updated": "{d} 更新", "archived": "已归档", "details": "详情",
-        "none": "没有匹配的工具", "clear": "清除搜索", "other": "English", "skip": "跳到列表",
-        "theme": "浅色或深色", "motion": "播放或暂停动画", "legend": "星星越大，GitHub star 越多",
-        "rule": "收录标准：500+ GitHub stars，开源，并且与自动化科研直接相关。",
-        "add": "推荐项目", "checked": "Star 数更新于 {d}",
+        "all": "全部", "tabs": "分类", "search": "搜索",
+        "lab": "机构", "models": "支持模型", "local": "本地模型", "built": "技术栈",
+        "count": "{n} 个项目", "one": "1 个项目", "paper": "论文", "archived": "已归档", "details": "{name} 详情",
+        "none": "没有找到", "clear": "清除搜索", "other": "English", "skip": "跳到列表",
+        "theme": "深色主题", "motion": "动画",
+        "add": "推荐项目", "link": "GitHub 链接", "check": "检测",
+        "answers": {
+            "odd": "请粘贴类似 github.com/owner/name 的链接", "wait": "检测中…",
+            "listed": "{name} 已在列表中", "show": "查看",
+            "good": "{name} 有 {n} star，还没收录", "send": "去 GitHub 推荐",
+            "few": "{name} 有 {n} star，收录标准是 {min}+",
+            "missing": "这个链接没有公开的项目", "blind": "暂时连不上 GitHub，无法检测",
+        },
     },
 }
 
-# "Works with" filter: what a project's LLM APIs cell has to mention. LiteLLM reaches all of them.
+STAR_THRESHOLD = 500  # the same bar as scripts/update_stars.py
+
+# The model tags: what a project's LLM APIs cell has to mention. LiteLLM reaches all of them.
 MODELS = {
     "claude": r"claude|anthropic|litellm",
     "openai": r"openai|codex|gpt|litellm",
@@ -149,7 +160,7 @@ def fetch(repos: list[str]) -> dict:
     """Read every project's numbers from GitHub in one request."""
     import requests
 
-    fields = "stargazerCount isArchived defaultBranchRef{target{...on Commit{committedDate}}}"
+    fields = "stargazerCount isArchived"
     parts = ["{alias}:repository(owner:{owner},name:{name}){{{fields}}}".format(
         alias=f"r{i}", owner=json.dumps(repo.split("/")[0]), name=json.dumps(repo.split("/")[1]), fields=fields,
     ) for i, repo in enumerate([REPO, *repos])]
@@ -161,10 +172,8 @@ def fetch(repos: list[str]) -> dict:
     answer = response.json()
     if answer.get("errors"):
         raise RuntimeError("; ".join(error["message"] for error in answer["errors"]))
-    numbers = [{
-        "stars": record["stargazerCount"], "archived": record["isArchived"],
-        "commit": record["defaultBranchRef"]["target"]["committedDate"][:10],
-    } for record in answer["data"].values()]
+    numbers = [{"stars": record["stargazerCount"], "archived": record["isArchived"]}
+               for record in answer["data"].values()]
     return {"checked": dt.date.today().isoformat(), "stars": numbers[0]["stars"],
             "projects": dict(zip(repos, numbers[1:], strict=True))}
 
@@ -194,6 +203,7 @@ ICONS = {
     "find": '<circle cx="14" cy="14" r="9"/><path d="M20.8 20.8L28 28"/>',
     "paper": '<path d="M8 4h11l6 6v18H8zM19 4v6h6M12.5 17h7M12.5 22h7"/>',
     "more": '<path d="M8 12l8 8 8-8"/>',
+    "add": '<path d="M16 5v22M5 16h22"/>',
     "star": f'<path class="f" d="{STAR}"/>',
     "motion": '<path class="f play" d="M10 6l16 10-16 10z"/><path class="f pause" d="M9 7h5v18H9zM18 7h5v18h-5z"/>',
     "theme": '<circle cx="16" cy="16" r="11"/><path class="f" d="M16 5a11 11 0 000 22z"/>',
@@ -220,37 +230,58 @@ def project_id(repo: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", repo.lower()).strip("-")
 
 
+def model_name(key: str, lang: str) -> str:
+    return MODEL_NAMES.get(key, TEXT[lang]["local"])
+
+
+@functools.cache
+def version() -> str:
+    """Name the state of the scripts and styles. It is part of their address on the live site, so
+    that a browser never runs an old script from its cache in a new page."""
+    files = [HERE / "assets" / name for name in ("site.css", "site.js", "sky.js")]
+    return hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:8]
+
+
 def render_row(project: dict, works_en: str, category: Category, category_link: str, numbers: dict, lang: str) -> str:
     t = TEXT[lang]
-    models = " ".join(key for key, pattern in MODELS.items() if re.search(pattern, works_en, re.I))
-    commit = dt.date.fromisoformat(numbers["commit"])
-    when = f"{commit:%b %Y}" if lang == "en" else f"{commit:%Y-%m}"
-    state = (f'<span class="off">{t["archived"]}</span>' if numbers["archived"] else
-             f'<time datetime="{commit}">{t["updated"].format(d=when)}</time>')
+    models = [key for key, pattern in MODELS.items() if re.search(pattern, works_en, re.I)]
 
     credit = [f'<a class="kind" href="{category_link}">{category.tab[lang]}</a>'] if category_link else []
-    if project["lab"]:
-        credit.append(f'<span>{html.escape(project["lab"])}</span>')
+    if numbers["archived"]:
+        credit.append(f'<span class="off">{t["archived"]}</span>')
+    facts = [("lab", html.escape(project["lab"]))]
     if project["paper"]:
-        label, url = project["paper"]
+        label, url = (html.escape(part) for part in project["paper"])
         # "[[AutoAgent paper]]" names somebody else's paper, so that wording stays.
-        label = project["venue"] or (t["paper"] if label in ("paper", "论文") else label)
-        credit.append(f'<a href="{html.escape(url)}">{icon("paper")}{html.escape(label)}</a>')
-    elif project["venue"]:
-        credit.append(f'<span>{html.escape(project["venue"])}</span>')
+        name = html.escape(project["venue"]) or ("" if label in ("paper", "论文") else label)
+        title = f'{t["paper"]}: {name}' if name else t["paper"]
+        credit.append(f'<a href="{url}" title="{title}" aria-label="{title}">{icon("paper")}</a>')
+        facts.append(("paper", name and f'<a href="{url}">{name}</a>'))
+    works = inline(project["works"])
+    names = [model_name(key, lang) for key in models]
+    if models:
+        tags = "".join(f'<li data-model="{key}">{name}</li>' for key, name in zip(models, names))
+        top = f'<ul role="list" aria-label="{t["models"]}">{tags}</ul>'
+        facts.append(("models", works if works != ", ".join(names) else ""))  # not the same words twice
+    else:
+        top = works and f"<p>{works}</p>"
+    facts.append(("built", inline(project["tools"])))
 
-    works = f'<p class="works"><b>{t["works"]}</b> {inline(project["works"])}</p>' if project["works"] else ""
-    built = f'<p class="built"><b>{t["built"]}</b> {inline(project["tools"])}</p>' if project["tools"] else ""
-    more = (f'<button type="button" aria-expanded="false" aria-label="{t["details"]}">{icon("more")}</button>'
-            if built else "")
+    facts = "".join(f"<dt>{t[key]}</dt><dd>{value}</dd>" for key, value in facts if value)
+    if facts:
+        label = html.escape(t["details"].format(name=project["name"]))
+        top += f'<button type="button" aria-expanded="false" aria-label="{label}">{icon("more")}</button>'
+    about = inline(project["about"])
+    if lang == "zh":  # a text does not end in a line of one or two characters
+        about = re.sub(r"[^<>&;]{7}$", r'<span class="end">\g<0></span>', about)
     return f'''<li id="{project_id(project["repo"])}" data-category="{category.slug}" data-stars="{numbers["stars"]}" \
-data-date="{commit}" data-models="{models}">
+data-models="{" ".join(models)}">
 <div class="head"><h2><a href="https://github.com/{project["repo"]}">{html.escape(project["name"])}</a></h2>\
 {f'<p>{"".join(credit)}</p>' if credit else ""}</div>
 <p class="stars">{numbers["stars"]:,}{icon("star")}</p>
-<p class="about">{inline(project["about"])}</p>
-<div class="meta">{works}{state}{more}</div>
-{f'<div class="fold"><div>{built}</div></div>' if built else ""}
+<p class="about">{about}</p>
+{f'<div class="more">{top}</div>' if top else ""}
+{f'<div class="fold"><dl>{facts}</dl></div>' if facts else ""}
 </li>'''
 
 
@@ -269,23 +300,24 @@ def render_page(lang: str, chosen: Category | None, categories: list[dict], work
     def link(language: str, category: Category | None) -> str:
         return base + path(language, category) + ("" if url else "index.html")
 
+    def asset(name: str) -> str:
+        return f"{base}assets/{name}" + (f"?v={version()}" if url else "")
+
     if chosen is None:
         heading, intro = t["heading"], t["intro"].format(n=total)
     else:
         heading, intro = chosen.heading[lang], categories[CATEGORIES.index(chosen)]["intro"]
 
-    def tab(category: Category | None, count: int, label: str, page_heading: str, page_intro: str) -> str:
+    def tab(category: Category | None, label: str, page_heading: str) -> str:
         current = ' aria-current="page"' if category is chosen else ""
         slug = category.slug if category else "all"
         return (f'<a href="{link(lang, category)}" data-category="{slug if category else ""}" '
-                f'data-heading="{html.escape(page_heading)}" data-intro="{html.escape(page_intro)}"{current}>'
-                f'{icon(slug)}<span>{html.escape(label)}</span><i>{count}</i></a>')
+                f'data-heading="{html.escape(page_heading)}"{current}>{icon(slug)}<span>{html.escape(label)}</span></a>')
 
-    tabs = [tab(None, total, t["all"], t["heading"], t["intro"].format(n=total))]
+    tabs = [tab(None, t["all"], t["heading"])]
     shown, sky = [], []
     for category, content in zip(CATEGORIES, categories, strict=True):
-        tabs.append(tab(category, len(content["projects"]), category.tab[lang], category.heading[lang],
-                        content["intro"]))
+        tabs.append(tab(category, category.tab[lang], category.heading[lang]))
         for project in content["projects"]:
             numbers = data["projects"][project["repo"]]
             sky.append([project_id(project["repo"]), project["name"], CATEGORIES.index(category), numbers["stars"]])
@@ -296,10 +328,8 @@ def render_page(lang: str, chosen: Category | None, categories: list[dict], work
                                 "" if chosen else link(lang, category), numbers, lang)
                      for _, category, project, numbers in shown)
 
-    models = "".join(f'<option value="{key}">{MODEL_NAMES.get(key, t["local"])}</option>' for key in MODELS)
-    checked = dt.date.fromisoformat(data["checked"])
-    checked_text = f"{checked.day} {checked:%b %Y}" if lang == "en" else checked.isoformat()
-    contributing = "blob/main/README_CN.md#-贡献指南" if lang == "zh" else "#-contributing"
+    models = "".join(f'<button type="button" aria-pressed="false" data-model="{key}">{model_name(key, lang)}</button>'
+                     for key in MODELS if f'<li data-model="{key}">' in rows)
 
     head = ""
     if url:
@@ -308,18 +338,27 @@ def render_page(lang: str, chosen: Category | None, categories: list[dict], work
                   "url": f"https://github.com/{project['repo']}"} for i, (_, _, project, _) in enumerate(shown, 1)]
         schema = {"@context": "https://schema.org", "@type": "ItemList", "name": heading, "description": intro,
                   "url": here, "numberOfItems": len(items), "itemListElement": items}
+        # Fetch a page as soon as the pointer rests on its link. The home page filters in place.
+        ahead = {"prefetch": [{"where": {"selector_matches": ".links a[lang]" + (", .name, .tabs a" if chosen else "")},
+                               "eagerness": "moderate"}]}
         head = f'''<link rel="canonical" href="{here}">
 <link rel="alternate" hreflang="en" href="{url + path("en", chosen)}">
 <link rel="alternate" hreflang="zh" href="{url + path("zh", chosen)}">
 <link rel="alternate" hreflang="x-default" href="{url + path("en", chosen)}">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="{t["locale"]}">
+<meta property="og:locale:alternate" content="{TEXT[other]["locale"]}">
 <meta property="og:site_name" content="{NAME}">
 <meta property="og:title" content="{html.escape(heading)}">
 <meta property="og:description" content="{html.escape(intro)}">
 <meta property="og:url" content="{here}">
 <meta property="og:image" content="{url}assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{NAME}">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{script_json(schema)}</script>
+<script type="speculationrules">{script_json(ahead)}</script>
 '''
     stars = {"names": [category.tab[lang] for category in CATEGORIES], "projects": sky}
     return f'''<!DOCTYPE html>
@@ -329,14 +368,22 @@ def render_page(lang: str, chosen: Category | None, categories: list[dict], work
 <title>{html.escape(heading)} · {NAME}</title>
 <meta name="description" content="{html.escape(intro)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f7fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#050912" media="(prefers-color-scheme: dark)">
 {head}<link rel="icon" type="image/svg+xml" href="{base}assets/icon.svg">
+<link rel="apple-touch-icon" href="{base}assets/icon.png">
 <link rel="preload" href="{base}assets/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{base}assets/site.css">
+<link rel="stylesheet" href="{asset("site.css")}">
 <script>
 {{
-  const root = document.documentElement; let saved = {{}}; try {{ saved = localStorage; }} catch {{}}
+  const root = document.documentElement;
+  let saved = {{}};
+  try {{ saved = localStorage; }} catch {{}}
   if (saved.theme) root.dataset.theme = saved.theme;
   root.dataset.motion = saved.motion || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on');
+  // If site.js never arrives, hide the controls that need it.
+  addEventListener('load', () => {{ if (!('ready' in root.dataset)) delete root.dataset.motion; }});
 }}
 </script>
 </head>
@@ -345,44 +392,43 @@ def render_page(lang: str, chosen: Category | None, categories: list[dict], work
 <div class="sky" aria-hidden="true">
 <canvas class="back"></canvas><canvas class="map"></canvas>
 <div class="robot"><i></i><img class="bulb" src="{base}assets/bulb.webp" width="196" height="190" alt=""><img src="{base}assets/robot.webp" width="701" height="540" alt=""></div>
-<p class="legend">{t["legend"]}</p>
 <div class="card" hidden><b></b><span></span><p></p></div>
 </div>
-<nav class="links">
+<div class="links">
 <a href="https://github.com/{REPO}">GitHub <span>{icon("star")}{data["stars"]:,}</span></a>
+<a class="add" href="#suggest" aria-label="{t["add"]}" title="{t["add"]}">{icon("add")}</a>
 <a href="{link(other, chosen)}" lang="{TEXT[other]["lang"]}">{t["other"]}</a>
 <button type="button" class="motion" aria-label="{t["motion"]}" title="{t["motion"]}">{icon("motion")}</button>
 <button type="button" class="theme" aria-label="{t["theme"]}" title="{t["theme"]}">{icon("theme")}</button>
-</nav>
+</div>
 <div class="column">
 <header>
 <a class="name" href="{link(lang, None)}">{icon("star")}{NAME}</a>
 <h1>{html.escape(heading)}</h1>
-<p>{html.escape(intro)}</p>
 </header>
 <div class="bar">
-<label class="find">{icon("find")}<input type="search" placeholder="{t["search"]}" aria-label="{t["search"]}" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+<label class="find">{icon("find")}<input type="search" placeholder="{t["search"]}" aria-label="{t["search"]}" autocomplete="off" spellcheck="false"></label>
 <nav class="tabs" aria-label="{t["tabs"]}">{"".join(tabs)}</nav>
 </div>
-<div class="tools">
-<p role="status" data-many="{t["count"]}" data-one="{t["one"]}">{t["count"].format(n=len(shown))}</p>
-<label><span>{t["works"]}</span><select class="model"><option value="">{t["model"]}</option>{models}</select></label>
-<label><span>{t["sort"]}</span><select class="sort"><option value="stars">{t["stars"]}</option><option value="date">{t["date"]}</option><option value="name">{t["name"]}</option></select></label>
-</div>
+<div class="models" role="group" aria-label="{t["models"]}">{models}</div>
+<p class="count" role="status" data-many="{t["count"]}" data-one="{t["one"]}"></p>
 <main>
-<ol id="list">
+<ol id="list" role="list">
 {rows}
 </ol>
 <div class="none" hidden><p>{t["none"]} <q></q></p><button type="button">{t["clear"]}</button></div>
 </main>
 <footer>
-<p>{t["rule"]}</p>
-<p><a href="https://github.com/{REPO}/{contributing}">{t["add"]}</a><span>{t["checked"].format(d=checked_text)}</span></p>
+<form class="suggest" id="suggest" action="https://github.com/{REPO}/issues/new" data-min="{STAR_THRESHOLD}" data-answers="{html.escape(json.dumps(t["answers"], ensure_ascii=False))}">
+<h2>{t["add"]}</h2>
+<div class="find">{icon("add")}<input name="title" aria-label="{t["link"]}" placeholder="github.com/owner/name" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" required><button>{t["check"]}</button></div>
+<p role="status"></p>
+</form>
 </footer>
 </div>
 <script type="application/json" id="sky-data">{script_json(stars)}</script>
-<script src="{base}assets/sky.js"></script>
-<script src="{base}assets/site.js"></script>
+<script src="{asset("sky.js")}"></script>
+<script src="{asset("site.js")}"></script>
 </body>
 </html>
 '''
@@ -420,6 +466,7 @@ def build(readme_en: str, readme_zh: str, data: dict | None, out: Path, url: str
             (folder / "index.html").write_text(page, encoding="utf-8")
     if url:
         (out / "sitemap.xml").write_text(render_sitemap(url, data["checked"]), encoding="utf-8")
+        shutil.copy(out / "index.html", out / "404.html")  # a wrong address shows the whole list
     return data
 
 
