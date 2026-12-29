@@ -1,0 +1,75 @@
+name: Website
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Every day at 09:47 UTC, for fresh star counts
+    - cron: '47 9 * * *'
+  workflow_dispatch: # Allow manual trigger from GitHub UI
+  pull_request: # Build only
+    paths: ['website/**', '.github/workflows/website.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: website-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      address: ${{ steps.pages.outputs.address }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Look up the address of the site
+        id: pages
+        run: |
+          if ! address=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq 'select(.build_type == "workflow").html_url' 2> error.txt); then
+            grep -q 'HTTP 404' error.txt || { cat error.txt; exit 1; }
+            address=''
+          fi
+          if [ -z "$address" ]; then
+            echo '::notice::GitHub Pages is off, so the site is built but not published. An admin can turn it on: Settings > Pages > Source: GitHub Actions.'
+          fi
+          echo "address=$address" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build the pages
+        run: |
+          address=${ADDRESS:-https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}}
+          python website/build.py _site --url "${address%/}/"
+        env:
+          ADDRESS: ${{ steps.pages.outputs.address }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Keep the pages for publishing
+        uses: actions/upload-pages-artifact@v5
+
+  publish:
+    needs: build
+    if: needs.build.outputs.address && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      - name: Publish
+        id: deploy
+        uses: actions/deploy-pages@v5
