@@ -219,9 +219,9 @@ const Sky = (() => {
     // ---- one frame
 
     function draw(now) {
-      frame = 0; if (!start) start = now;
+      const first = !start; frame = 0; if (first) start = now;
       const t = still.matches ? 9e9 : now - start, dt = Math.min(1, (now - (draw.last || now - 16)) / 1000 * 60); draw.last = now;
-      const follow = 1 - .9 ** dt; let moving = false;
+      const follow = first && still.matches ? 1 : 1 - .9 ** dt; let moving = false; // without motion the first frame is complete
       if (still.matches) { // no flight: the new view fades in
         if (cam.k !== goal.k || cam.x !== goal.x || cam.y !== goal.y) { Object.assign(cam, goal); veil = 0; }
         tilt.x = tilt.y = 0;
@@ -299,7 +299,7 @@ const Sky = (() => {
 
       const font = pane.small ? 12 : 14; c.textBaseline = 'middle'; c.font = `560 ${font}px "Mona Sans", sans-serif`;
       for (const s of stars) {
-        const want = s.side && (!hits || hits.has(s.id)) && t > 1000 && !(s === hover && !beam) ? 1 : 0; s.tag += (want - s.tag) * follow * 1.4; if (Math.abs(want - s.tag) > .02) moving = true; if (s.tag < .02 || !s.last) continue;
+        const want = s.side && (!hits || hits.has(s.id)) && t > 1000 && !(s === hover && !beam) ? 1 : 0; s.tag += (want - s.tag) * Math.min(1, follow * 1.4); if (Math.abs(want - s.tag) > .02) moving = true; if (s.tag < .02 || !s.last) continue;
         const [x, y] = seen(s), r = reach(s, k), side = s.last[2], big = focus === s;
         c.textAlign = side; const tx = x + (side === 'left' ? r : side === 'right' ? -r : 0), ty = y + (side === 'center' ? (s.last[1] < 0 ? -r - s.h / 2 : r + s.h / 2) : 0);
         if (theme.glow) { c.shadowColor = 'rgba(3,14,14,.9)'; c.shadowBlur = 6; } c.fillStyle = `rgba(${theme.ink},${s.tag * clamp(s.on, .3, 1) * (big ? 1 : .94) * groups[s.group].on})`; c.fillText(s.name, tx, ty); c.shadowBlur = 0;
