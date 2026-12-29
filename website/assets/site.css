@@ -10,7 +10,7 @@
   color-scheme: light;
   --night: #f4f7fa;
   --sheet: rgb(255 255 255 / .76);
-  --bar: rgb(252 253 254 / .97);
+  --bar: rgb(252 253 254);
   --glass: rgb(255 255 255 / .84);
   --shade: 0 24px 70px rgb(20 50 80 / .16);
   --ink: #0e2231;
@@ -44,7 +44,7 @@
     color-scheme: dark;
     --night: #050912;
     --sheet: rgb(10 17 30 / .7);
-    --bar: rgb(10 17 30 / .97);
+    --bar: rgb(10 17 30);
     --glass: rgb(10 18 32 / .76);
     --shade: 0 24px 80px rgb(0 0 0 / .5);
     --ink: #f2f7fa;
@@ -74,7 +74,7 @@
   color-scheme: dark;
   --night: #050912;
   --sheet: rgb(10 17 30 / .7);
-  --bar: rgb(10 17 30 / .97);
+  --bar: rgb(10 17 30);
   --glass: rgb(10 18 32 / .76);
   --shade: 0 24px 80px rgb(0 0 0 / .5);
   --ink: #f2f7fa;
@@ -250,6 +250,11 @@ svg .f {
   top: 0;
   width: 100%;
   height: 100%;
+}
+.map,
+#list {
+  /* a phone would flash the whole of them at every tap */
+  -webkit-tap-highlight-color: transparent;
 }
 .robot {
   position: absolute;
@@ -450,7 +455,6 @@ h1 {
   position: absolute;
   inset: 0 1px;
   background: var(--bar);
-  backdrop-filter: blur(20px);
   box-shadow: 0 1px 0 var(--line), 0 14px 30px -18px rgb(0 0 0 / .4);
   opacity: 0;
   transition: opacity .25s;
@@ -978,6 +982,15 @@ footer {
     min-height: 0;
     margin-top: calc(var(--sky) - 60px);
     font-size: clamp(28px, 7.8vw, 58px);
+  }
+  .column,
+  header {
+    pointer-events: none; /* the map lies behind them */
+  }
+  .column::before,
+  .column > :not(header),
+  header > * {
+    pointer-events: auto;
   }
   .bar {
     margin-inline: calc(var(--pad) * -1);

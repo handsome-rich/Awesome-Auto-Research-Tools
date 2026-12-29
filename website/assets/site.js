@@ -33,6 +33,8 @@
   let category = document.body.dataset.category;
   let model = '';
   let open = null; // the row whose details show
+  let asked = ''; // the link that the search field has put into the form
+  let late; // and the timer that does it
   let sky = null;
 
   const save = (key, value) => {
@@ -86,9 +88,10 @@
         $('p', card).textContent = row ? $('.about', row).textContent : data.names[star.group];
         const [x, y, r] = sky.where(star);
         const gap = r + 12;
-        const right = innerWidth - card.offsetWidth - 14;
-        const bottom = innerHeight - card.offsetHeight - 14;
-        card.style.left = (x + gap > right ? x - gap - card.offsetWidth : x + gap) + 'px';
+        const { clientWidth, clientHeight } = card.parentNode;
+        const right = clientWidth - card.offsetWidth - 14;
+        const bottom = clientHeight - card.offsetHeight - (wide.matches ? 14 : 48); // above the sheet
+        card.style.left = Math.max(14, x + gap > right ? x - gap - card.offsetWidth : x + gap) + 'px';
         card.style.top = Math.max(76, Math.min(bottom, y - card.offsetHeight / 2)) + 'px';
       },
       name(group) {
@@ -123,7 +126,10 @@
       location.href = tabs[0].href + '#' + id;
       return;
     }
-    if (row.hidden) reset(row.dataset.category);
+    if (row.hidden) {
+      clear(false);
+      if (!inside(row, category)) visit(tabs[0], false);
+    }
     select(row, true);
   }
   list.addEventListener('pointerover', (e) => {
@@ -177,12 +183,11 @@
     root.classList.toggle('dark-lamp', !found.length);
     sky?.match(words.length || model ? new Set(found.map((row) => row.id)) : null);
     mark(words, found);
-    clearTimeout(update.late);
-    if (pasted && !found.length) { // a link in the search field gets checked as well
-      update.late = setTimeout(() => {
-        link.value = pasted;
-        check();
-      }, 400);
+    clearTimeout(late);
+    const question = !found.length && pasted || ''; // a link in the search field gets checked as well
+    if (question !== asked) {
+      if (asked) ask('');
+      if (question && !link.value) late = setTimeout(ask, 400, question);
     }
     if (animate) {
       const arrived = found.filter((row) => (animate === 'all' || !before.has(row)) && inView(row));
@@ -268,14 +273,17 @@
     }
     update(animate);
   }
-  function reset(slug) { // clear the search and the model, and leave the category unless it is slug
+  function clear(animate) { // the search and the model
     input.value = '';
-    pick('', false);
-    choose(whole && category && slug !== category ? '' : category, false);
+    pick('', animate);
   }
 
   // The home page holds every project, so it filters in place. Other pages follow the links.
   const live = 'live' in document.body.dataset;
+  function visit(tab, animate) {
+    if (live) history.pushState(null, '', tab.href);
+    choose(tab.dataset.category, animate);
+  }
   if (whole) {
     document.addEventListener('click', (e) => {
       const from = e.target.closest('.tabs a, .kind');
@@ -283,17 +291,18 @@
       if (!tab || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       if (tab.dataset.category === category) return;
-      if (live) history.pushState(null, '', tab.href);
       const top = $('header').getBoundingClientRect().bottom < 0;
       if (from !== tab) tab.focus({ preventScroll: true });
-      choose(tab.dataset.category);
+      visit(tab);
       if (top) toTop();
     });
   }
-  if (whole && live) {
+  if (live) {
     addEventListener('popstate', () => {
-      const tab = tabs.find((tab) => tab.href === location.href.split('#')[0]);
-      if (tab && tab.dataset.category !== category) choose(tab.dataset.category);
+      const tab = tabs.find((tab) => tab.pathname === location.pathname) ?? tabs[0];
+      if (tab.dataset.category === category) return;
+      if (whole) choose(tab.dataset.category);
+      else location.reload(); // this page was loaded again since, and holds one category only
     });
   }
 
@@ -315,7 +324,7 @@
     });
   }
   $('button', none).addEventListener('click', () => {
-    reset();
+    clear(true);
     input.focus();
   });
   addEventListener('keydown', (e) => {
@@ -375,7 +384,8 @@
     return a;
   };
   const listed = (repo) => {
-    const known = data.projects.find((project) => project[0] === idOf(repo));
+    const id = idOf(repo);
+    const known = data.projects.find((project) => project[0] === id || project[4] === id); // by its new name
     if (!known) return false;
     const button = document.createElement('button');
     button.type = 'button';
@@ -385,10 +395,14 @@
     say('listed', { name: known[1] }, button);
     return true;
   };
+  function ask(repo) { // for the search field
+    asked = link.value = repo;
+    check();
+  }
   async function check() {
     const repo = repoIn(link.value);
     const mine = ++turn;
-    if (!repo) return say('odd');
+    if (!repo) return say(link.value && 'odd');
     if (listed(repo)) return;
     say('wait');
     try {
@@ -413,9 +427,11 @@
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    asked = '';
     check();
   });
   link.addEventListener('input', (e) => {
+    asked = '';
     turn++;
     say('');
     if (e.inputType === 'insertFromPaste' && repoIn(link.value)) check();
@@ -452,6 +468,14 @@
     if (!calm()) sky?.replay();
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', report);
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    try { // the switches may have been used on another page since
+      for (const key of ['theme', 'motion']) if (localStorage[key]) root.dataset[key] = localStorage[key];
+    } catch {}
+    report();
+    light();
+  });
   document.addEventListener('pointermove', (e) => {
     const lit = e.target.closest?.('#list > li, .find, .suggest');
     if (!lit || e.pointerType === 'touch') return;

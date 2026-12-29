@@ -99,7 +99,7 @@ MODELS = {
 }
 MODEL_NAMES = {"claude": "Claude", "openai": "OpenAI", "gemini": "Gemini", "deepseek": "DeepSeek"}
 
-ROW_RE = re.compile(r"\| \[([^\]]+)\]\(https://github\.com/([^)]+)\)")
+ROW_RE = re.compile(r"\|\s*\[([^\]]+)\]\(https://github\.com/([^)]+)\)")
 VENUE_RE = re.compile(r"((?:Nature|Science|NeurIPS|ICLR|ICML|EMNLP|NAACL|ACL|COLM|NEJM AI)[^.。]*)[.。]\s*")
 
 
@@ -112,7 +112,7 @@ def parse(text: str) -> list[dict]:
     categories, current = [], None
     for line in text.splitlines():
         if line.startswith("## "):
-            current = {"intro": "", "projects": []}
+            current = {"title": line[3:].strip(), "intro": "", "projects": []}
         elif current is None:
             continue
         elif line.startswith("> ") and not current["intro"]:
@@ -120,17 +120,24 @@ def parse(text: str) -> list[dict]:
         elif match := ROW_RE.match(line):
             if not current["projects"]:
                 categories.append(current)
-            cells = [cell.strip() for cell in line.strip().strip("|").split(" | ")]
-            links = re.findall(r"\[\[([^\]]+)\]\]\(([^)]+)\)", cells[1])
-            tools, works = "", ""
-            if len(cells) > 2:
-                tools, works = (re.sub(r"<b>[^<]*</b>", "", part).strip() for part in cells[2].split("<br>")[:2])
+            cells = [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+            _, about, tools, *_ = *cells, "", ""
+            links = re.findall(r"\[\[([^\]]+)\]\]\(([^)]+)\)", about)
             current["projects"].append({
                 "name": match[1], "repo": match[2], "lab": "", "venue": "",
-                "about": re.sub(r"\s*\[\[[^\]]+\]\]\([^)]+\)", "", cells[1]).strip(),
-                "paper": links[0] if links else None, "tools": tools, "works": works,
+                "about": re.sub(r"\s*\[\[[^\]]+\]\]\([^)]+\)", "", about).strip(),
+                "paper": links[0] if links else None, **parse_tools(tools),
             })
     return categories
+
+
+def parse_tools(cell: str) -> dict:
+    """Split "<b>Tools:</b> …<br><b>LLM APIs:</b> …". Either half may be missing."""
+    facts = {"tools": [], "works": []}
+    for part in re.split(r"<br ?/?>", cell):
+        label, text = re.match(r"\s*(?:<b>([^<]*)</b>)?(.*)", part).groups()
+        facts["works" if re.search("API|接入", label or "") else "tools"].append(text.strip())
+    return {key: "; ".join(filter(None, texts)) for key, texts in facts.items()}
 
 
 def split_leads(en: list[dict], zh: list[dict]) -> None:
@@ -145,7 +152,9 @@ def split_leads(en: list[dict], zh: list[dict]) -> None:
                 raise ValueError(f"The READMEs disagree: {e['repo']} and {z['repo']} are in the same place.")
             if match := re.match(r"([^。，]+?)\s*出品(?:。|的)", z["about"]):
                 z["lab"], z["about"] = match[1], z["about"][match.end():]
-                e["lab"], e["about"] = e["about"].removeprefix("By ").split(". ", 1)
+                e["lab"], dot, e["about"] = e["about"].removeprefix("By ").partition(". ")
+                if not dot:
+                    raise ValueError(f"{e['repo']}: the English description has to open with the lab, like the Chinese one.")
             for project in (e, z):
                 if match := VENUE_RE.match(project["about"]):
                     project["venue"], project["about"] = match[1], project["about"][match.end():]
@@ -160,7 +169,7 @@ def fetch(repos: list[str]) -> dict:
     """Read every project's numbers from GitHub in one request."""
     import requests
 
-    fields = "stargazerCount isArchived"
+    fields = "stargazerCount isArchived nameWithOwner"
     parts = ["{alias}:repository(owner:{owner},name:{name}){{{fields}}}".format(
         alias=f"r{i}", owner=json.dumps(repo.split("/")[0]), name=json.dumps(repo.split("/")[1]), fields=fields,
     ) for i, repo in enumerate([REPO, *repos])]
@@ -172,7 +181,7 @@ def fetch(repos: list[str]) -> dict:
     answer = response.json()
     if answer.get("errors"):
         raise RuntimeError("; ".join(error["message"] for error in answer["errors"]))
-    numbers = [{"stars": record["stargazerCount"], "archived": record["isArchived"]}
+    numbers = [{"stars": record["stargazerCount"], "archived": record["isArchived"], "now": record["nameWithOwner"]}
                for record in answer["data"].values()]
     return {"checked": dt.date.today().isoformat(), "stars": numbers[0]["stars"],
             "projects": dict(zip(repos, numbers[1:], strict=True))}
@@ -320,7 +329,10 @@ def render_page(lang: str, chosen: Category | None, categories: list[dict], work
         tabs.append(tab(category, category.tab[lang], category.heading[lang]))
         for project in content["projects"]:
             numbers = data["projects"][project["repo"]]
-            sky.append([project_id(project["repo"]), project["name"], CATEGORIES.index(category), numbers["stars"]])
+            star = [project_id(project["repo"]), project["name"], CATEGORIES.index(category), numbers["stars"]]
+            if (now := project_id(numbers["now"])) != star[0]:
+                star.append(now)  # GitHub knows it by another name than the README
+            sky.append(star)
             if chosen in (None, category):
                 shown.append((numbers["stars"], category, project, numbers))
     shown.sort(key=lambda entry: -entry[0])
@@ -379,7 +391,7 @@ def render_page(lang: str, chosen: Category | None, categories: list[dict], work
 {{
   const root = document.documentElement;
   let saved = {{}};
-  try {{ saved = localStorage; }} catch {{}}
+  try {{ saved = localStorage ?? saved; }} catch {{}}
   if (saved.theme) root.dataset.theme = saved.theme;
   root.dataset.motion = saved.motion || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on');
   // If site.js never arrives, hide the controls that need it.
@@ -452,6 +464,9 @@ def build(readme_en: str, readme_zh: str, data: dict | None, out: Path, url: str
     for lang, categories in texts.items():
         if len(categories) != len(CATEGORIES):
             raise ValueError(f"The {lang} README has {len(categories)} categories; website/build.py knows {len(CATEGORIES)}.")
+    for category, content in zip(CATEGORIES, texts["en"], strict=True):
+        if category.tab["en"].lower().rstrip("s") not in content["title"].lower():
+            raise ValueError(f'website/build.py has "{category.tab["en"]}" where the README has "{content["title"]}".')
     split_leads(texts["en"], texts["zh"])
     projects = [project for category in texts["en"] for project in category["projects"]]
     data = data or fetch([project["repo"] for project in projects])

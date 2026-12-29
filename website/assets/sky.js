@@ -571,11 +571,13 @@ const Sky = (() => {
       return canvas;
     }
 
+    const density = () => Math.min(devicePixelRatio || 1, 2);
+
     function measure() {
       const box = root.getBoundingClientRect();
       W = box.width;
       H = box.height;
-      D = Math.min(devicePixelRatio || 1, 2);
+      D = density();
       const split = getComputedStyle(root).position === 'fixed'; // the list is beside the map, not below it
       const left = split ? document.querySelector('.column').getBoundingClientRect().right + 8 : 0;
       const top = split ? 0 : 58;
@@ -772,6 +774,7 @@ const Sky = (() => {
     function draw(now) {
       frame = 0;
       moving = false;
+      if (D !== density()) measure(); // the window has moved to another screen
       const calm = still();
       const first = !start;
       if (first) start = now - (fresh ? 0 : 9000);
@@ -915,12 +918,13 @@ const Sky = (() => {
 
     // ---- pointer
 
+    let finger = false;
     function find(e) { // the star under the pointer, or the figure
       const box = root.getBoundingClientRect();
       const x = e.clientX - box.left;
       const y = e.clientY - box.top;
       let star = null;
-      let best = 12;
+      let best = finger ? 22 : 12;
       for (const s of stars) {
         const far = Math.hypot(s.sx - x, s.sy - y) - s.size * Math.sqrt(cam.k);
         if (far < best && groups[s.group].on >= .5) [star, best] = [s, far];
@@ -946,6 +950,7 @@ const Sky = (() => {
 
     map.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
+      finger = false;
       const box = root.getBoundingClientRect();
       Object.assign(hand, { x: e.clientX - box.left, y: e.clientY - box.top, on: 1 });
       const { star, group } = find(e);
@@ -967,9 +972,12 @@ const Sky = (() => {
       }
       stir();
     });
+    map.addEventListener('pointerdown', (e) => {
+      finger = e.pointerType === 'touch';
+    });
     map.addEventListener('click', (e) => {
       const { star, group } = find(e);
-      if (star) on.pick(star);
+      if (star && !(finger && chosen < 0)) on.pick(star); // a finger cannot look first, so it gets the figure
       else if (chosen < 0 && group >= 0) on.choose(group);
       else if (chosen >= 0 && group < 0) on.choose(-1);
       stir();
@@ -1020,7 +1028,7 @@ const Sky = (() => {
       choose(group) {
         if (group === chosen) return;
         chosen = group;
-        named = -1;
+        name(-1);
         aim();
         stir();
       },
