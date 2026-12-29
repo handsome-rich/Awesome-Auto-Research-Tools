@@ -25,6 +25,7 @@ import requests
 
 READMES = ["README.md", "README_CN.md"]
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
+REPORT_FILE = os.environ.get("REPORT_FILE", "")  # where to write the projects that need a look
 STAR_THRESHOLD = 500
 API_BASE = "https://api.github.com/repos"
 MAX_RATE_LIMIT_WAIT_SECONDS = 60
@@ -37,8 +38,8 @@ if GITHUB_TOKEN:
 # GitHub API helpers
 # ---------------------------------------------------------------------------
 
-def get_stars(owner: str, repo: str) -> int | None:
-    """Return current star count, or None on failure."""
+def get_repo(owner: str, repo: str) -> dict | None:
+    """Return GitHub's record of the repository, or None on failure."""
     url = f"{API_BASE}/{owner}/{repo}"
     for attempt in range(3):
         try:
@@ -47,7 +48,7 @@ def get_stars(owner: str, repo: str) -> int | None:
             print(f"  WARNING: {owner}/{repo} request failed: {exc}")
             return None
         if resp.status_code == 200:
-            return resp.json()["stargazers_count"]
+            return resp.json()
         if resp.status_code == 403:  # rate limit
             reset = int(resp.headers.get("X-RateLimit-Reset", 0))
             wait = max(reset - int(time.time()), 5)
@@ -66,6 +67,36 @@ def get_stars(owner: str, repo: str) -> int | None:
         print(f"  WARNING: {owner}/{repo} returned {resp.status_code}")
         return None
     return None
+
+
+def get_stars(owner: str, repo: str) -> int | None:
+    """Return current star count, or None on failure."""
+    record = get_repo(owner, repo)
+    return record["stargazers_count"] if record else None
+
+
+def attention_report(records: dict[str, dict]) -> str:
+    """Return a Markdown list of the projects a maintainer should look at, or ""."""
+    lines = []
+    for key, record in records.items():
+        # GitHub answers a renamed repository's old address with the new record.
+        if record["full_name"].lower() != key.lower():
+            lines.append(f"- `{key}` is now `{record['full_name']}`. Update its link and star badge.")
+        if record["archived"]:
+            lines.append(f"- `{key}` is archived.")
+        if record["stargazers_count"] < STAR_THRESHOLD:
+            # No exact count: it would make the report look new every week.
+            lines.append(f"- `{key}` has fewer than {STAR_THRESHOLD} stars.")
+    if not lines:
+        return ""
+    return "\n".join([
+        "The weekly star update found projects that may need a change in both READMEs:",
+        "",
+        *lines,
+        "",
+        "Close this issue once you have decided. A new one opens only when the list changes.",
+        "",
+    ])
 
 # ---------------------------------------------------------------------------
 # README parsing
@@ -171,19 +202,15 @@ def main() -> int:
     print(f"Found {len(all_repos)} repos to check.\n")
 
     # 2. Fetch star counts
-    star_map: dict[str, int] = {}  # "owner/repo" -> stars
-    below_threshold = []
+    records: dict[str, dict] = {}  # "owner/repo" -> GitHub's record
     failed_repos = []
 
     for owner, repo in all_repos:
-        stars = get_stars(owner, repo)
+        record = get_repo(owner, repo)
         key = f"{owner}/{repo}"
-        if stars is not None:
-            star_map[key] = stars
-            status = "BELOW THRESHOLD" if stars < STAR_THRESHOLD else "ok"
-            print(f"  {key}: {stars:,} {status}")
-            if stars < STAR_THRESHOLD:
-                below_threshold.append((key, stars))
+        if record is not None:
+            records[key] = record
+            print(f"  {key}: {record['stargazers_count']:,}")
         else:
             failed_repos.append(key)
             print(f"  {key}: FAILED")
@@ -192,11 +219,11 @@ def main() -> int:
     # 3. Report
     print(f"\n{'='*60}")
     print(f"Total repos: {len(all_repos)}")
-    if below_threshold:
-        print(f"\n⚠️  Projects below {STAR_THRESHOLD} stars:")
-        for key, stars in below_threshold:
-            print(f"   {key}: {stars}")
-    print()
+    report = attention_report(records)
+    print(f"\n{report}")
+    if REPORT_FILE:
+        with open(REPORT_FILE, "w", encoding="utf-8") as f:
+            f.write(report)
 
     if failed_repos:
         print("❌ Star update aborted because some repositories could not be checked:")
@@ -207,6 +234,7 @@ def main() -> int:
         return 1
 
     # 4. Update READMEs
+    star_map = {key: record["stargazers_count"] for key, record in records.items()}
     today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
     changed = False
 

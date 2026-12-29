@@ -60,6 +60,31 @@ class UpdateStarsTests(unittest.TestCase):
         self.assertIsNone(result)
         mock_sleep.assert_not_called()
 
+    def test_attention_report_lists_moved_archived_and_small_projects(self):
+        def record(full_name, stars=1_000, archived=False):
+            return {"full_name": full_name, "stargazers_count": stars, "archived": archived}
+
+        report = update_stars.attention_report({
+            "example/fine": record("Example/Fine"),  # GitHub names ignore case
+            "example/old-name": record("example/new-name"),
+            "example/archived": record("example/archived", archived=True),
+            "example/small": record("example/small", stars=499),
+        })
+
+        self.assertEqual(
+            [line for line in report.splitlines() if line.startswith("- ")],
+            [
+                "- `example/old-name` is now `example/new-name`. Update its link and star badge.",
+                "- `example/archived` is archived.",
+                "- `example/small` has fewer than 500 stars.",
+            ],
+        )
+
+    def test_attention_report_is_empty_when_every_project_is_fine(self):
+        record = {"full_name": "example/repo", "stargazers_count": 500, "archived": False}
+
+        self.assertEqual(update_stars.attention_report({"example/repo": record}), "")
+
     def test_main_leaves_readme_unchanged_when_any_fetch_fails(self):
         original = (
             "**📅 Star counts last verified: 2020-01-01**\n\n"
@@ -74,7 +99,7 @@ class UpdateStarsTests(unittest.TestCase):
 
             with (
                 patch.object(update_stars, "READMES", ["README.md"]),
-                patch.object(update_stars, "get_stars", return_value=None),
+                patch.object(update_stars, "get_repo", return_value=None),
                 patch("scripts.update_stars.time.sleep"),
                 patch("scripts.update_stars.sys.argv", ["update_stars.py", "--apply"]),
                 patch.dict(os.environ, {"GITHUB_OUTPUT": ""}),
