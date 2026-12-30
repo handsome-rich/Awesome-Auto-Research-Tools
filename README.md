@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://awesome.re"><img src="https://awesome.re/badge.svg" alt="Awesome"></a>
+  &nbsp;·&nbsp; <a href="https://handsome-rich.github.io/Awesome-Auto-Research-Tools/"><b>Website</b></a>
   &nbsp;·&nbsp; <a href="README.md">English</a>
   &nbsp;·&nbsp; <a href="README_CN.md">中文</a>
   &nbsp;·&nbsp; <a href="#-table-of-contents">Browse tools</a>
