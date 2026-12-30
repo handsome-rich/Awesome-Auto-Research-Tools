@@ -17,6 +17,7 @@ permissions:
 
 concurrency:
   group: website-${{ github.ref }}
+  cancel-in-progress: true # a run that never gets a machine would block all later ones
 
 jobs:
   build:
